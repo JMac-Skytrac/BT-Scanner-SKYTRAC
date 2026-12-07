@@ -1,0 +1,109 @@
+name: BT Scanner SKYTRAC
+
+# Builds the SKYTRAC version on every push to main and publishes it to the app's update channel:
+# one GitHub Release, tag "bt-scanner-skytrac-latest", replaced each time (see SKYTRAC.md).
+# Phones update from Settings > About > Check for updates. The repo is public, so no token is needed.
+#
+# Needs two repository secrets (Settings > Secrets and variables > Actions):
+#   SKYTRAC_KEYSTORE_B64       the signing key (.jks) as base64. ONE key for every build: a new key
+#                              means every phone must uninstall once before it can update.
+#   SKYTRAC_KEYSTORE_PASSWORD  its password
+# Derived from: Leaf Watcher v0.47 .github/workflows/android.yml (rolling release, build number,
+# fingerprint in the notes, apksigner check).
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write   # publish the APK to the update channel release; nothing else
+
+concurrency:
+  group: skytrac-publish
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Set up JDK 11 (app) and 21 (Gradle)
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: |
+            11
+            21
+          cache: gradle
+
+      - name: Signing key and its fingerprint
+        env:
+          KEYSTORE_B64: ${{ secrets.SKYTRAC_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.SKYTRAC_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::Secrets SKYTRAC_KEYSTORE_B64 and SKYTRAC_KEYSTORE_PASSWORD must be set. Nothing published."
+            exit 1
+          fi
+          KS="$RUNNER_TEMP/skytrac.jks"
+          echo "$KEYSTORE_B64" | base64 -d > "$KS"
+          FP=$(keytool -list -v -keystore "$KS" -storepass "$KEYSTORE_PASSWORD" -alias skytrac | sed -n 's/.*SHA256: //p' | head -1)
+          [ -n "$FP" ] || { echo "::error::Could not read the key (alias skytrac). Check the two secrets."; exit 1; }
+          echo "Signing key SHA-256: $FP"
+          echo "SKYTRAC_KEYSTORE=$KS" >> "$GITHUB_ENV"
+          echo "SKYTRAC_SIGNING_SHA256=$FP" >> "$GITHUB_ENV"
+
+      - name: Build number (run number + 100)
+        run: echo "BUILD_NUMBER=$(( ${{ github.run_number }} + 100 ))" >> "$GITHUB_ENV"
+
+      - name: Unit tests and APK
+        env:
+          SKYTRAC_KEYSTORE_PASSWORD: ${{ secrets.SKYTRAC_KEYSTORE_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon testDebugUnitTest assembleSkytrac \
+            -PbuildNumber="$BUILD_NUMBER" \
+            -PupdateRepo="${{ github.repository }}" \
+            -Porg.gradle.java.installations.auto-detect=false \
+            -Porg.gradle.java.installations.paths="$JAVA_HOME_11_X64,$JAVA_HOME_21_X64"
+
+      - name: Check the APK (ID, signing key)
+        run: |
+          APK=app/build/outputs/apk/skytrac/app-universal-skytrac.apk
+          BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          "$BT/aapt2" dump badging "$APK" | grep -E "^package:|^application-label:"
+          "$BT/aapt2" dump badging "$APK" | grep -q "^package: name='dev.fabik.bluetoothhid.skytrac' " \
+            || { echo "::error::APK does not have the ID dev.fabik.bluetoothhid.skytrac"; exit 1; }
+          GOT=$("$BT/apksigner" verify --print-certs "$APK" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1 | tr 'a-f' 'A-F')
+          WANT=$(echo "$SKYTRAC_SIGNING_SHA256" | tr -d ':')
+          echo "APK signed with: $GOT"
+          [ "$GOT" = "$WANT" ] || { echo "::error::APK is not signed with the SKYTRAC key"; exit 1; }
+          cp "$APK" BT-Scanner-SKYTRAC.apk
+          ls -l BT-Scanner-SKYTRAC.apk
+
+      - name: Remove the signing key from the runner
+        if: always()
+        run: rm -f "$RUNNER_TEMP/skytrac.jks"
+
+      - name: Publish to the update channel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts | head -1)
+          TITLE="BT Scanner SKYTRAC build ${BUILD_NUMBER} (${VERSION})"
+          NOTES="Build ${BUILD_NUMBER} from ${GITHUB_REF_NAME} @ ${GITHUB_SHA::7}, run ${{ github.run_number }}. Update from the app (Settings > About > Check for updates) or download BT-Scanner-SKYTRAC.apk below. Signing key SHA-256: ${SKYTRAC_SIGNING_SHA256}"
+          if gh release view bt-scanner-skytrac-latest >/dev/null 2>&1; then
+            gh release upload bt-scanner-skytrac-latest BT-Scanner-SKYTRAC.apk --clobber
+            gh release edit bt-scanner-skytrac-latest --title "$TITLE" --notes "$NOTES" --prerelease
+          else
+            gh release create bt-scanner-skytrac-latest BT-Scanner-SKYTRAC.apk --title "$TITLE" --notes "$NOTES" --prerelease --target "$GITHUB_SHA"
+          fi
+
+      - name: Keep the APK with the run
+        uses: actions/upload-artifact@v4
+        with:
+          name: BT-Scanner-SKYTRAC-build-${{ env.BUILD_NUMBER }}
+          path: BT-Scanner-SKYTRAC.apk

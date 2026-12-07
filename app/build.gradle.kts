@@ -37,6 +37,13 @@ kotlin {
     jvmToolchain(11)
 }
 
+// SKYTRAC builds (see SKYTRAC.md). The GitHub workflow passes the build number and repo and sets the
+// signing key; on a PC none of these are set and builds get the ".skytrac.dev" ID instead.
+val skytracBuildNumber = (findProperty("buildNumber") as String?)?.toIntOrNull()
+val skytracUpdateRepo = (findProperty("updateRepo") as String?) ?: "JMac-Skytrac/BT-Scanner-SKYTRAC"
+val skytracKeystore = System.getenv("SKYTRAC_KEYSTORE")?.takeIf { it.isNotBlank() && file(it).exists() }
+val skytracKeyPassword = System.getenv("SKYTRAC_KEYSTORE_PASSWORD") ?: ""
+
 android {
     namespace = "dev.fabik.bluetoothhid"
     compileSdk = 37
@@ -45,10 +52,11 @@ android {
         applicationId = "dev.fabik.bluetoothhid"
         minSdk = 28
         targetSdk = 37
-        versionCode = 61
+        versionCode = skytracBuildNumber ?: 61
         versionName = "2.3.3"
 
         buildConfigField("String", "GIT_COMMIT_HASH", "\"$gitHash\"")
+        buildConfigField("String", "UPDATE_REPO", "\"\"")   // SKYTRAC: set only in the skytrac build
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -65,7 +73,23 @@ android {
         includeInBundle = false
     }
 
+    // SKYTRAC: the GitHub workflow's permanent signing key (never in the repo).
+    signingConfigs {
+        if (skytracKeystore != null) create("skytrac") {
+            storeFile = file(skytracKeystore)
+            storePassword = skytracKeyPassword
+            keyAlias = "skytrac"
+            keyPassword = skytracKeyPassword
+        }
+    }
+
     buildTypes {
+        // SKYTRAC: PC test build. Installs beside the official app and the GitHub build; no updates.
+        getByName("debug") {
+            applicationIdSuffix = ".skytrac.dev"
+            versionNameSuffix = "-skytrac-dev"
+            manifestPlaceholders["appLabel"] = "BT Scanner SKYTRAC DEV"
+        }
         getByName("release") {
             isShrinkResources = true
             isMinifyEnabled = true
@@ -74,6 +98,22 @@ android {
                 "proguard-rules.pro"
             )
             signingConfig = signingConfigs.getByName("debug")
+        }
+        // SKYTRAC: the build GitHub publishes. Shrunk like release; with the permanent key it is
+        // "BT Scanner SKYTRAC" with in-app updates, without it (a PC) the DEV ID and no updates.
+        create("skytrac") {
+            initWith(getByName("release"))
+            matchingFallbacks += listOf("release")
+            versionNameSuffix = "-skytrac"
+            if (skytracKeystore != null) {
+                applicationIdSuffix = ".skytrac"
+                signingConfig = signingConfigs.getByName("skytrac")
+                manifestPlaceholders["appLabel"] = "BT Scanner SKYTRAC"
+                buildConfigField("String", "UPDATE_REPO", "\"$skytracUpdateRepo\"")
+            } else {
+                applicationIdSuffix = ".skytrac.dev"
+                manifestPlaceholders["appLabel"] = "BT Scanner SKYTRAC DEV"
+            }
         }
     }
 
@@ -104,6 +144,10 @@ android {
     sourceSets {
         getByName("main") {
             assets.setSrcDirs(listOf(processedAssetsDir))
+        }
+        // SKYTRAC: debug shares the skytrac manifest changes (src/skytrac/AndroidManifest.xml).
+        getByName("debug") {
+            manifest.srcFile("src/skytrac/AndroidManifest.xml")
         }
     }
 }

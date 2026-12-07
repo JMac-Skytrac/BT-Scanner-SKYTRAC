@@ -90,6 +90,7 @@ import dev.fabik.bluetoothhid.ui.SaveScanImageOptionsModal
 import dev.fabik.bluetoothhid.ui.SliderPreference
 import dev.fabik.bluetoothhid.ui.SwitchPreference
 import dev.fabik.bluetoothhid.ui.TextBoxPreference
+import dev.fabik.bluetoothhid.ui.UpdatePreference
 import dev.fabik.bluetoothhid.ui.VolumeKeyOptionsModal
 import dev.fabik.bluetoothhid.ui.profileDisplayName
 import dev.fabik.bluetoothhid.ui.rememberDialogState
@@ -711,6 +712,11 @@ internal fun buildAboutSettings(
     uriHandler: UriHandler,
     scope: CoroutineScope
 ): List<@Composable () -> Unit> = buildSettings {
+    // SKYTRAC build only: in-app updates from its GitHub repo (empty in other builds).
+    if (BuildConfig.UPDATE_REPO.isNotEmpty()) {
+        add { UpdatePreference() }
+    }
+
     add {
         ButtonPreference(
             title = strings[R.string.source_code],
