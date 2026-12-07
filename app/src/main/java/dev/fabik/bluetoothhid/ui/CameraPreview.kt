@@ -245,7 +245,9 @@ fun CameraPreviewPreferences(viewModel: CameraViewModel) {
         PreferenceStore.DEDUP_STRATEGY,
         PreferenceStore.DEDUP_RECENT_COUNT,
         PreferenceStore.TEMPLATE_TEXT,
-        PreferenceStore.DIRECT_APPLY_TEMPLATE
+        PreferenceStore.DIRECT_APPLY_TEMPLATE,
+        PreferenceStore.MULTI_CODE_SEND_TOGETHER,
+        PreferenceStore.MULTI_CODE_MIN_CODES
     )
 
     scanner?.let {
@@ -277,7 +279,9 @@ fun CameraPreviewPreferences(viewModel: CameraViewModel) {
                 PreferenceStore.DEDUP_ENABLED.extract(it),
                 PreferenceStore.DEDUP_STRATEGY.extractEnum(it),
                 PreferenceStore.DEDUP_RECENT_COUNT.extract(it),
-                if (directApplyTemplate) PreferenceStore.TEMPLATE_TEXT.extract(it) else null
+                if (directApplyTemplate) PreferenceStore.TEMPLATE_TEXT.extract(it) else null,
+                PreferenceStore.MULTI_CODE_SEND_TOGETHER.extract(it),
+                PreferenceStore.MULTI_CODE_MIN_CODES.extract(it).toInt()
             )
         }
     }

@@ -676,6 +676,27 @@ internal fun buildScannerSettings(
     }
 
     add {
+        SwitchPreference(
+            title = strings[R.string.multi_code_send_together],
+            desc = strings[R.string.multi_code_send_together_desc],
+            icon = Icons.Default.Layers,
+            preference = PreferenceStore.MULTI_CODE_SEND_TOGETHER
+        )
+    }
+
+    add {
+        SliderPreference(
+            title = strings[R.string.multi_code_min_codes],
+            desc = strings[R.string.multi_code_min_codes_desc],
+            valueFormat = strings[R.string.multi_code_min_codes_template],
+            range = 1f..6f,
+            steps = 4,
+            icon = Icons.Default.Layers,
+            preference = PreferenceStore.MULTI_CODE_MIN_CODES
+        )
+    }
+
+    add {
         DedupOptionsModal()
     }
 

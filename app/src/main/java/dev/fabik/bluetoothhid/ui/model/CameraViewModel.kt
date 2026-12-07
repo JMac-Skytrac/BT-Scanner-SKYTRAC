@@ -53,11 +53,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.fabik.bluetoothhid.R
 import dev.fabik.bluetoothhid.utils.Binarizer
+import dev.fabik.bluetoothhid.utils.CodeGroupTracker
 import dev.fabik.bluetoothhid.utils.CropMode
 import dev.fabik.bluetoothhid.utils.DedupStrategy
 import dev.fabik.bluetoothhid.utils.FocusMode
 import dev.fabik.bluetoothhid.utils.JsEngineService
 import dev.fabik.bluetoothhid.utils.LatencyTrace
+import dev.fabik.bluetoothhid.utils.ReadingOrder
 import dev.fabik.bluetoothhid.utils.RecentCodes
 import dev.fabik.bluetoothhid.utils.ScanAreaData
 import dev.fabik.bluetoothhid.utils.ScanAreaData.Companion.toOverlayOffset
@@ -471,6 +473,8 @@ class CameraViewModel : ViewModel() {
         dedupStrategy: DedupStrategy,
         dedupRecentCount: Int,
         directApplyTemplate: String?,
+        sendTogether: Boolean = false,
+        minCodes: Int = 2,
     ) {
         _scanDelay = frequency.delayMs
         barcodeAnalyzer?.scanDelay = _scanDelay
@@ -510,6 +514,10 @@ class CameraViewModel : ViewModel() {
         _dedupRecentCount = dedupRecentCount.coerceAtLeast(1)
 
         _directApplyTemplate = directApplyTemplate
+
+        if (_sendTogether != sendTogether || groupTracker.minCodes != minCodes) groupTracker.reset()
+        _sendTogether = sendTogether
+        groupTracker.minCodes = minCodes.coerceAtLeast(1)
 
         Log.d(TAG, "Updated scan parameters")
     }
@@ -573,6 +581,10 @@ class CameraViewModel : ViewModel() {
 
     var multiCodeDetection: Boolean = false
     private var _autoSend: Boolean = false
+
+    // "Send codes together": waits for a steady group of codes, then sends them in reading order.
+    private var _sendTogether: Boolean = false
+    private val groupTracker = CodeGroupTracker()
 
     fun forgetSentCodes() = recentlySent.clear()
 
@@ -657,6 +669,7 @@ class CameraViewModel : ViewModel() {
         if (_autoSend) {
             val now = System.currentTimeMillis()
             if (visibleBarcodes.isEmpty()) {
+                groupTracker.reset()
                 if (!_dedupEnabled) {
                     recentlySent.expire(now, _clearAfterTime ?: DEFAULT_RESEND_GRACE_MS)
                 }
@@ -669,6 +682,20 @@ class CameraViewModel : ViewModel() {
             }
 
             val keys = visibleBarcodes.mapNotNull { barcode -> barcode.value }
+
+            if (multiCodeDetection && _sendTogether) {
+                // Send the whole label at once, in reading order, once per label.
+                if (!groupTracker.onFrame(keys)) return
+                // With "ignore duplicates" on, skip a label whose codes were all sent before.
+                if (_dedupEnabled && markDedupSeen(keys, now).isEmpty()) return
+                ReadingOrder.sort(visibleBarcodes) { b ->
+                    b.cornerPoints.map { p -> ReadingOrder.Pt(p.x, p.y) }
+                }.forEach { barcode ->
+                    processAndDispatch(barcode, sourceImage, resetDedup = true)
+                }
+                return
+            }
+
             val unseen =
                 if (_dedupEnabled) markDedupSeen(keys, now)
                 else recentlySent.markSeen(

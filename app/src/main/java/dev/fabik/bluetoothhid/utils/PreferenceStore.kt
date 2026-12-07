@@ -284,6 +284,8 @@ open class PreferenceStore {
         val OVERLAY_TYPE = intPreferencesKey("overlay_type").enumDefaultsTo(OverlayType::fromIndex)
         val AUTO_SEND = booleanPreferencesKey("auto_send") defaultsTo false
         val MULTI_CODE_DETECTION = booleanPreferencesKey("multi_code_detection") defaultsTo false
+        val MULTI_CODE_SEND_TOGETHER = booleanPreferencesKey("multi_code_send_together") defaultsTo false
+        val MULTI_CODE_MIN_CODES = floatPreferencesKey("multi_code_min_codes") defaultsTo 2f
 
         val DEDUP_ENABLED = booleanPreferencesKey("multi_code_ignore_duplicates") defaultsTo false
         val DEDUP_STRATEGY =
