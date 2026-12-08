@@ -13,7 +13,9 @@ at once, top to bottom along the label (following the barcodes' own direction, s
 any way), once per label. Codes never in view together are put in order through the others (A above B,
 B above C: A before C). Locked codes are dropped after 1.5 s with nothing read, or when two new codes
 appear (another label). Nothing more is sent until the label has been out of view for 1.5 s or a
-different label fills the view.
+different label fills the view. The locked values are listed under the hint. With **Auto-send off**, a
+complete label waits in a "Label ready" card with **Send** and **Clear** instead of being sent. To never
+send the same label twice, turn on Duplicate handling (Session).
 
 Code: `utils/CodeGroup.kt`, `CameraViewModel.onBarcodeResult`, tests in `CodeGroupTest.kt`.
 This part is plain app code and could be offered to the original project.

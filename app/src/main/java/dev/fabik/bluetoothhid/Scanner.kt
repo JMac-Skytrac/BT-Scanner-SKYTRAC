@@ -62,7 +62,9 @@ import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -469,7 +471,20 @@ fun Scanner(
                         .padding(end = 16.dp, bottom = 140.dp)
                 )
 
-                if (autoSend != true && detectedBarcodes.isNotEmpty()) {
+                val readyGroup by cameraVM.readyGroup.collectAsStateWithLifecycle()
+                if (autoSend != true && readyGroup.isNotEmpty()) {
+                    // "Send codes together" without auto-send: the complete label, kept until Send or Clear
+                    val connectionMode by context.getPreferenceState(PreferenceStore.CONNECTION_MODE)
+                    ReadyLabelCard(
+                        values = readyGroup.mapNotNull { it.value },
+                        canSend = currentDevice != null || connectionMode == ConnectionMode.EXTERNAL.ordinal,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 80.dp),
+                        onSend = { cameraVM.sendReadyGroup() },
+                        onClear = { cameraVM.clearReadyGroup() }
+                    )
+                } else if (autoSend != true && detectedBarcodes.isNotEmpty()) {
                     MultiCodePicker(
                         barcodes = detectedBarcodes,
                         modifier = Modifier
@@ -478,6 +493,41 @@ fun Scanner(
                         onSelect = { cameraVM.selectBarcode(it) }
                     )
                 }
+            }
+        }
+    }
+}
+
+/** A complete label locked by "Send codes together" (auto-send off): its codes in order, Send and Clear. */
+@Composable
+private fun ReadyLabelCard(
+    values: List<String>,
+    canSend: Boolean,
+    modifier: Modifier = Modifier,
+    onSend: () -> Unit,
+    onClear: () -> Unit
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(Color.Black.copy(alpha = 0.75f))
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text(
+            stringResource(R.string.multi_code_label_ready, values.size),
+            color = Color.White,
+            style = MaterialTheme.typography.titleMedium
+        )
+        values.forEach { v ->
+            Text(v, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Button(onClick = onSend, enabled = canSend) {
+                Text(stringResource(if (canSend) R.string.multi_code_send_label else R.string.multi_code_connect_first))
+            }
+            OutlinedButton(onClick = onClear) {
+                Text(stringResource(R.string.multi_code_clear_label), color = Color.White)
             }
         }
     }
@@ -630,7 +680,7 @@ private fun CameraPreviewArea(
 
     CameraPreviewContent(onCameraReady = onCameraReady) { result ->
         Log.d("Scanner", "Barcode detected: ${result?.text}")
-        onBarcodeDetected(result, result != null && autoSend)
+        onBarcodeDetected(result, result != null && (autoSend || result.forceSend))
         if (result == null) return@CameraPreviewContent
 
         if (playSound) {

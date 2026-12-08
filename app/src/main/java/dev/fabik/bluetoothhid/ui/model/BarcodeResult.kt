@@ -8,10 +8,12 @@ package dev.fabik.bluetoothhid.ui.model
  * @param format   The barcode format index (see [dev.fabik.bluetoothhid.utils.ZXingAnalyzer]).
  * @param imageName The name of the saved scan image, or null if not saved.
  * @param regexGroups Capture groups from the filter regex (1..N). Empty if no regex or no groups.
+ * @param forceSend Send this result even with auto-send off (the "Send" button of a ready label).
  */
 data class BarcodeResult(
     val text: String,
     val format: Int,
     val imageName: String?,
-    val regexGroups: List<String> = emptyList()
+    val regexGroups: List<String> = emptyList(),
+    val forceSend: Boolean = false
 )

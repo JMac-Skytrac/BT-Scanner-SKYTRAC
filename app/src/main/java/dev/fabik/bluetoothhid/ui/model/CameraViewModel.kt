@@ -218,8 +218,9 @@ class CameraViewModel : ViewModel() {
                 val formatIdx = ZXingAnalyzer.format2Index(format)
                 HistoryViewModel.addHistoryItem(value!!, formatIdx)
 
+                val forceSend = sendingGroup
                 viewModelScope.launch {
-                    onBarcode(BarcodeResult(value, formatIdx, scanImageName, regexGroups))
+                    onBarcode(BarcodeResult(value, formatIdx, scanImageName, regexGroups, forceSend))
                 }
             }
         }
@@ -502,6 +503,7 @@ class CameraViewModel : ViewModel() {
 
         _clearAfterTime = clearAfterTime
         this.multiCodeDetection = multiCodeDetection
+        val autoSendChanged = _autoSend != autoSend
         _autoSend = autoSend
 
         val dedupConfigChanged = _dedupEnabled != dedupEnabled ||
@@ -515,9 +517,10 @@ class CameraViewModel : ViewModel() {
 
         _directApplyTemplate = directApplyTemplate
 
-        if (_sendTogether != sendTogether || groupTracker.minCodes != minCodes) {
+        if (_sendTogether != sendTogether || groupTracker.minCodes != minCodes || autoSendChanged) {
             groupTracker.reset()
             _groupLocked.update { null }
+            _readyGroup.update { emptyList() }
         }
         _sendTogether = sendTogether
         groupTracker.minCodes = minCodes.coerceAtLeast(1)
@@ -592,16 +595,44 @@ class CameraViewModel : ViewModel() {
         cornersOf = { b -> b.cornerPoints.map { p -> ReadingOrder.Pt(p.x, p.y) } }
     )
 
-    // Codes locked so far and codes per group, for the "Locked n of N" hint; null when nothing is locked.
-    private val _groupLocked = MutableStateFlow<Pair<Int, Int>?>(null)
-    val groupLocked: StateFlow<Pair<Int, Int>?> = _groupLocked.asStateFlow()
+    // Codes locked so far (in reading order) and codes per group, for the "Locked n of N" hint.
+    data class GroupHint(val values: List<String>, val target: Int)
+
+    private val _groupLocked = MutableStateFlow<GroupHint?>(null)
+    val groupLocked: StateFlow<GroupHint?> = _groupLocked.asStateFlow()
 
     private fun feedGroup(barcodes: List<Barcode>, now: Long): List<Barcode>? {
         val group = groupTracker.onFrame(barcodes, now)
-        val n = groupTracker.lockedCount
-        _groupLocked.update { if (n > 0) n to groupTracker.minCodes else null }
+        val locked = if (groupTracker.lockedCount > 0) groupTracker.lockedInOrder() else emptyList()
+        _groupLocked.update {
+            if (locked.isEmpty()) null
+            else GroupHint(locked.mapNotNull { it.value }, groupTracker.minCodes)
+        }
         return group
     }
+
+    // Auto-send off: a complete label waits here, in reading order, until "Send" or "Clear" is tapped.
+    private val _readyGroup = MutableStateFlow<List<Barcode>>(emptyList())
+    val readyGroup: StateFlow<List<Barcode>> = _readyGroup.asStateFlow()
+
+    // True while the ready label is being dispatched: its results are sent even with auto-send off.
+    @Volatile
+    private var sendingGroup = false
+
+    fun sendReadyGroup() {
+        val group = _readyGroup.value
+        if (group.isEmpty()) return
+        _readyGroup.update { emptyList() }
+        if (_dedupEnabled) markDedupSeen(group.mapNotNull { it.value }, System.currentTimeMillis())
+        sendingGroup = true
+        try {
+            group.forEach { processAndDispatch(it, sourceImage = null, resetDedup = true) }
+        } finally {
+            sendingGroup = false
+        }
+    }
+
+    fun clearReadyGroup() = _readyGroup.update { emptyList() }
 
     fun forgetSentCodes() = recentlySent.clear()
 
@@ -729,6 +760,13 @@ class CameraViewModel : ViewModel() {
         } else if (multiCodeDetection) {
             // Manual multi-code: barcodes are exposed via _detectedBarcodes for the picker UI.
             // No auto-send — user selects from the picker. Clear session when frame is empty.
+            if (_sendTogether) {
+                // "Send codes together" without auto-send: lock codes as they are read; a complete label
+                // waits in _readyGroup for the Send button (a newer complete label replaces it).
+                feedGroup(visibleBarcodes, System.currentTimeMillis())?.let { group ->
+                    _readyGroup.update { group }
+                }
+            }
             if (visibleBarcodes.isEmpty()) {
                 recentlySent.clear()
                 _currentBarcode.update { null }

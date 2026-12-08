@@ -5,6 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -153,16 +154,23 @@ fun OverlayCanvas(viewModel: CameraViewModel) {
 
     // "Send codes together": how many codes of the label are locked so far
     val groupLocked by viewModel.groupLocked.collectAsStateWithLifecycle()
-    groupLocked?.let { (locked, target) ->
+    groupLocked?.let { hint ->
         Box(Modifier.fillMaxSize().padding(top = 16.dp), contentAlignment = Alignment.TopCenter) {
-            Text(
-                stringResource(R.string.multi_code_locked, locked, target),
-                color = Color.White,
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier
+            Column(
+                Modifier
                     .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
-                    .padding(horizontal = 14.dp, vertical = 6.dp)
-            )
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    stringResource(R.string.multi_code_locked, hint.values.size, hint.target),
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleMedium
+                )
+                hint.values.forEach { v ->   // locked so far, in label order
+                    Text(v, color = Color.White, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                }
+            }
         }
     }
 

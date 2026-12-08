@@ -122,6 +122,9 @@ class CodeGroupTracker<T>(
         return group
     }
 
+    /** The codes locked so far, in reading order (to show on screen). */
+    fun lockedInOrder(): List<T> = order(latest.filterKeys { (sightings[it] ?: 0) >= need })
+
     private fun order(locked: Map<String, T>): List<T> {
         val keys = locked.keys.toList()
         val n = keys.size
