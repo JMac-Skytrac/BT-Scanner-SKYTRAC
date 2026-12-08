@@ -49,7 +49,13 @@ jobs:
             exit 1
           fi
           KS="$RUNNER_TEMP/skytrac.jks"
-          echo "$KEYSTORE_B64" | base64 -d > "$KS"
+          # Pasting into the GitHub form can add spaces or line breaks: drop all whitespace first.
+          B64=$(printf '%s' "$KEYSTORE_B64" | tr -d '[:space:]')
+          echo "Key text: ${#B64} characters (should match the size of SKYTRAC_KEYSTORE_B64.txt)"
+          if ! printf '%s' "$B64" | base64 -d > "$KS" 2>/dev/null; then
+            echo "::error::SKYTRAC_KEYSTORE_B64 is not valid base64 (${#B64} characters). Paste the whole content of SKYTRAC_KEYSTORE_B64.txt again. Nothing published."
+            exit 1
+          fi
           FP=$(keytool -list -v -keystore "$KS" -storepass "$KEYSTORE_PASSWORD" -alias skytrac | sed -n 's/.*SHA256: //p' | head -1)
           [ -n "$FP" ] || { echo "::error::Could not read the key (alias skytrac). Check the two secrets."; exit 1; }
           echo "Signing key SHA-256: $FP"
