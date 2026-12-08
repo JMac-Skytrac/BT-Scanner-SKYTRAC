@@ -6,10 +6,14 @@ author; this repo adds two things and keeps them apart so they are easy to follo
 
 ## 1. Send codes together in reading order (Settings > Scanner)
 
-With **Multi-code detection** and **Auto-send** on, **Send codes together in reading order** waits until
-at least **Codes per group** codes are in view and unchanged for 3 frames, then sends them all at once,
-top to bottom along the label (following the barcodes' own direction, so the phone can be turned any
-way), once per label. Nothing more is sent until the label leaves view or a different label fills it.
+With **Multi-code detection** and **Auto-send** on, **Send codes together in reading order** locks each
+code once it has been read in 2 frames, so moving the phone or a blurred frame doesn't lose it ("Locked
+n of N" shows at the top of the camera view). When **Codes per group** codes are locked, it sends them all
+at once, top to bottom along the label (following the barcodes' own direction, so the phone can be turned
+any way), once per label. Codes never in view together are put in order through the others (A above B,
+B above C: A before C). Locked codes are dropped after 1.5 s with nothing read, or when two new codes
+appear (another label). Nothing more is sent until the label has been out of view for 1.5 s or a
+different label fills the view.
 
 Code: `utils/CodeGroup.kt`, `CameraViewModel.onBarcodeResult`, tests in `CodeGroupTest.kt`.
 This part is plain app code and could be offered to the original project.

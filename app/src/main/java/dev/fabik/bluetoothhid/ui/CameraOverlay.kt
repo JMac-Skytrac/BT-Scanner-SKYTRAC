@@ -2,10 +2,17 @@ package dev.fabik.bluetoothhid.ui
 
 import android.graphics.Paint
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import dev.fabik.bluetoothhid.R
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DragIndicator
@@ -141,6 +148,21 @@ fun OverlayCanvas(viewModel: CameraViewModel) {
                 close()
             }
             drawPath(path, color = color, style = Stroke(5f))
+        }
+    }
+
+    // "Send codes together": how many codes of the label are locked so far
+    val groupLocked by viewModel.groupLocked.collectAsStateWithLifecycle()
+    groupLocked?.let { (locked, target) ->
+        Box(Modifier.fillMaxSize().padding(top = 16.dp), contentAlignment = Alignment.TopCenter) {
+            Text(
+                stringResource(R.string.multi_code_locked, locked, target),
+                color = Color.White,
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier
+                    .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 14.dp, vertical = 6.dp)
+            )
         }
     }
 

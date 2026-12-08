@@ -229,10 +229,11 @@
     <string name="multi_code_ignore_duplicates">Ignore duplicates during multi-code scan</string>
     <string name="multi_code_ignore_duplicates_desc">Auto-send each code only once until the scanner is closed</string>
     <string name="multi_code_send_together">Send codes together in reading order</string>
-    <string name="multi_code_send_together_desc">With multi-code detection and auto-send: wait until the codes are seen together and steady, then send them all at once, top to bottom along the label, once per label</string>
+    <string name="multi_code_send_together_desc">With multi-code detection and auto-send: lock each code as it is read (moving the phone keeps them), then send them all at once, top to bottom along the label, once per label</string>
     <string name="multi_code_min_codes">Codes per group</string>
     <string name="multi_code_min_codes_desc">Send a group only when at least this many codes are in view together</string>
     <string name="multi_code_min_codes_template">Codes: %.0f</string>
+    <string name="multi_code_locked">Locked %1$d of %2$d</string>
     <string name="dedup_handling">Duplicate handling</string>
     <string name="dedup_handling_desc">Ignore codes that have already been scanned</string>
     <string name="dedup_enable">Enable duplicate handling</string>

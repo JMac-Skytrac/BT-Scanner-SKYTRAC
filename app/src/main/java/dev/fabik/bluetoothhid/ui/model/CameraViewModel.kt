@@ -515,7 +515,10 @@ class CameraViewModel : ViewModel() {
 
         _directApplyTemplate = directApplyTemplate
 
-        if (_sendTogether != sendTogether || groupTracker.minCodes != minCodes) groupTracker.reset()
+        if (_sendTogether != sendTogether || groupTracker.minCodes != minCodes) {
+            groupTracker.reset()
+            _groupLocked.update { null }
+        }
         _sendTogether = sendTogether
         groupTracker.minCodes = minCodes.coerceAtLeast(1)
 
@@ -582,9 +585,23 @@ class CameraViewModel : ViewModel() {
     var multiCodeDetection: Boolean = false
     private var _autoSend: Boolean = false
 
-    // "Send codes together": waits for a steady group of codes, then sends them in reading order.
+    // "Send codes together": locks each code as it is read, then sends the label's codes in reading order.
     private var _sendTogether: Boolean = false
-    private val groupTracker = CodeGroupTracker()
+    private val groupTracker = CodeGroupTracker<Barcode>(
+        valueOf = { it.value },
+        cornersOf = { b -> b.cornerPoints.map { p -> ReadingOrder.Pt(p.x, p.y) } }
+    )
+
+    // Codes locked so far and codes per group, for the "Locked n of N" hint; null when nothing is locked.
+    private val _groupLocked = MutableStateFlow<Pair<Int, Int>?>(null)
+    val groupLocked: StateFlow<Pair<Int, Int>?> = _groupLocked.asStateFlow()
+
+    private fun feedGroup(barcodes: List<Barcode>, now: Long): List<Barcode>? {
+        val group = groupTracker.onFrame(barcodes, now)
+        val n = groupTracker.lockedCount
+        _groupLocked.update { if (n > 0) n to groupTracker.minCodes else null }
+        return group
+    }
 
     fun forgetSentCodes() = recentlySent.clear()
 
@@ -669,7 +686,8 @@ class CameraViewModel : ViewModel() {
         if (_autoSend) {
             val now = System.currentTimeMillis()
             if (visibleBarcodes.isEmpty()) {
-                groupTracker.reset()
+                // A blurred frame with no codes does not lose the locked ones (they expire after a pause).
+                if (multiCodeDetection && _sendTogether) feedGroup(emptyList(), now)
                 if (!_dedupEnabled) {
                     recentlySent.expire(now, _clearAfterTime ?: DEFAULT_RESEND_GRACE_MS)
                 }
@@ -685,12 +703,10 @@ class CameraViewModel : ViewModel() {
 
             if (multiCodeDetection && _sendTogether) {
                 // Send the whole label at once, in reading order, once per label.
-                if (!groupTracker.onFrame(keys)) return
+                val group = feedGroup(visibleBarcodes, now) ?: return
                 // With "ignore duplicates" on, skip a label whose codes were all sent before.
-                if (_dedupEnabled && markDedupSeen(keys, now).isEmpty()) return
-                ReadingOrder.sort(visibleBarcodes) { b ->
-                    b.cornerPoints.map { p -> ReadingOrder.Pt(p.x, p.y) }
-                }.forEach { barcode ->
+                if (_dedupEnabled && markDedupSeen(group.mapNotNull { it.value }, now).isEmpty()) return
+                group.forEach { barcode ->
                     processAndDispatch(barcode, sourceImage, resetDedup = true)
                 }
                 return
